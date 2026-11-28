@@ -57,7 +57,7 @@ def _rgb(value):
 
 
 # Bumped with each release tag (vX.Y.Z), so a log pasted into an issue says which code ran.
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 SYSFS = _env("UGREEN_SYSFS", "/sys")
 PROCFS = _env("UGREEN_PROCFS", "/proc")
