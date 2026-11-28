@@ -73,7 +73,7 @@ All optional, set as environment variables on the service in the YAML:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `UGREEN_BRIGHTNESS` | `64` | 0–255. UGOS runs the panel fairly dim. |
-| `UGREEN_BAYS` | `ata1,ata2,ata3,ata4` | SATA ports in physical bay order. Add ports for 6/8-bay units. |
+| `UGREEN_BAYS` | `ata1,ata2,ata3,ata4` | SATA ports in physical bay order (up to 8). Add ports for 6/8-bay units. |
 | `UGREEN_NET_MIN_BYTES` | `1` | Bytes per sample before the network LED counts it as traffic. `65536` (~5 Mbit/s at the default poll) ignores background chatter; `1048576` blinks only for LAN-speed transfers. |
 | `UGREEN_NET_IFACES` | all NICs with a device | Comma-separated interfaces for the network LED. |
 | `UGREEN_COLOR_POWER` / `_NETDEV` / `_DISK` / `_FAIL` | white, white, white, red | `R,G,B` each 0–255. |

@@ -6,6 +6,7 @@ the way the real MCU does under load. Stdlib only:  python3 -m unittest discover
 """
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -70,6 +71,30 @@ class FakeController:
     def commands(self, led=None):
         """Command bytes of the frames sent, optionally for one LED."""
         return [f[5] for r, f in self.frames if led is None or r == led]
+
+
+class BayConfigurationTest(unittest.TestCase):
+    def test_eight_bays_are_accepted(self):
+        env = os.environ.copy()
+        env["UGREEN_BAYS"] = ",".join(f"ata{i}" for i in range(1, 9))
+        result = subprocess.run(
+            [sys.executable, "-c", "import ugreen_leds"],
+            cwd=os.path.join(os.path.dirname(__file__), ".."),
+            env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_more_than_eight_bays_fails_with_configuration_error(self):
+        env = os.environ.copy()
+        env["UGREEN_BAYS"] = ",".join(f"ata{i}" for i in range(1, 10))
+        result = subprocess.run(
+            [sys.executable, "-c", "import ugreen_leds"],
+            cwd=os.path.join(os.path.dirname(__file__), ".."),
+            env=env, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UGREEN_BAYS", result.stderr)
+        self.assertIn("up to 8", result.stderr)
 
 
 class SimTestCase(unittest.TestCase):
