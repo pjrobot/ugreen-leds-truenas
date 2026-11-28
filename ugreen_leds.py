@@ -13,6 +13,9 @@ Behaviour, mirroring UGOS:
   disk1-4  steady while a SATA disk is present in the bay, blinks on I/O, red while any
            ZFS pool is not ONLINE, off for an empty bay
 
+With UGREEN_IDLE=off the network and disk LEDs are dark when idle and only blink on
+activity; a bay still shows steady red while a pool is not ONLINE.
+
 Blinking is done by the controller's own hardware blink mode, so an I/O burst costs two
 I2C writes (blink on, steady again), not one per poll.
 
@@ -27,6 +30,7 @@ Environment (all optional):
   UGREEN_COLOR_POWER / _NETDEV / _DISK / _FAIL   R,G,B; defaults white, white, white, red
   UGREEN_POLL_SECONDS     activity sampling interval, default 0.1
   UGREEN_HOLD_SECONDS     keep blinking this long after the last I/O, default 0.3
+  UGREEN_IDLE             on|off: network and disk LEDs steady or dark when idle, default on
   UGREEN_NET_MIN_BYTES    bytes per sample before the network LED counts it as traffic,
                           default 1 (any packet, like a switch port LED); 65536 is
                           ~5 Mbit/s at the default poll if you want background
@@ -74,6 +78,9 @@ COLOR_DISK = _rgb(_env("UGREEN_COLOR_DISK", "255,255,255"))
 COLOR_FAIL = _rgb(_env("UGREEN_COLOR_FAIL", "255,0,0"))
 POLL = float(_env("UGREEN_POLL_SECONDS", "0.1"))
 HOLD = float(_env("UGREEN_HOLD_SECONDS", "0.3"))
+IDLE = _env("UGREEN_IDLE", "on").strip().lower()
+if IDLE not in ("on", "off"):
+    raise SystemExit(f"bad UGREEN_IDLE {IDLE!r}: want on or off")
 NET_MIN_BYTES = max(1, int(_env("UGREEN_NET_MIN_BYTES", "1")))
 RESCAN = float(_env("UGREEN_RESCAN_SECONDS", "30"))
 BLINK_ON_MS, BLINK_OFF_MS = 100, 100   # upstream's ledtrig-oneshot defaults
@@ -393,18 +400,20 @@ class Daemon:
         if not net_carrier(self.nics):
             self.leds["netdev"].apply("off", COLOR_NETDEV, force)
         else:
-            mode = "blink" if now < self.net_active_until else "on"
+            mode = "blink" if now < self.net_active_until else IDLE
             self.leds["netdev"].apply(mode, COLOR_NETDEV, force)
+        # A fault must stay visible with UGREEN_IDLE=off, so an idle disk shows steady red.
+        disk_idle = "on" if self.bad_pools else IDLE
         for bay in range(1, len(BAYS) + 1):
             dev = self.bays.get(bay)
             if dev is None:
                 self.leds[f"disk{bay}"].apply("off", disk_rgb, force)
             else:
-                mode = "blink" if now < self.active_until.get(dev, 0) else "on"
+                mode = "blink" if now < self.active_until.get(dev, 0) else disk_idle
                 self.leds[f"disk{bay}"].apply(mode, disk_rgb, force)
 
     def settle(self):
-        """Leave every LED steady on exit, so a stopped app doesn't freeze a blink."""
+        """Leave every LED in its idle state on exit, so a stopped app doesn't freeze a blink."""
         self.active_until.clear()
         self.net_active_until = 0.0
         self.tick(time.monotonic())
@@ -442,7 +451,7 @@ def main(argv):
         print_status(ctl)
         return 0
     log(f"ugreen-leds {VERSION}: poll {POLL}s, hold {HOLD}s, rescan {RESCAN}s, "
-        f"brightness {BRIGHTNESS}, bays {','.join(BAYS)}")
+        f"brightness {BRIGHTNESS}, idle {IDLE}, bays {','.join(BAYS)}")
     Daemon(ctl).run()
     return 0
 
