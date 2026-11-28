@@ -9,6 +9,9 @@ power and network LEDs, plus one per drive bay, behaving the way UGOS drives the
 | Network | steady with link, blinks on traffic like a switch port LED, off without link |
 | Bay 1–n | steady while a SATA disk is present, blinks on disk I/O, **red while any ZFS pool is not `ONLINE`**, off when the bay is empty |
 
+Set `UGREEN_IDLE=off` for a dark panel: the network and bay LEDs then light only to blink on
+activity, and a bay still shows steady red while a pool is not `ONLINE`.
+
 It installs as a **TrueNAS Custom App** from a single YAML paste. It survives TrueNAS updates,
 because it never touches the read-only root filesystem.
 
@@ -79,6 +82,7 @@ All optional, set as environment variables on the service in the YAML:
 | `UGREEN_COLOR_POWER` / `_NETDEV` / `_DISK` / `_FAIL` | white, white, white, red | `R,G,B` each 0–255. |
 | `UGREEN_POLL_SECONDS` | `0.1` | Activity sampling interval. |
 | `UGREEN_HOLD_SECONDS` | `0.3` | Keep blinking this long after the last I/O. |
+| `UGREEN_IDLE` | `on` | `off` leaves the network and bay LEDs dark when idle, so they only blink on activity. Power stays on, and a degraded pool still turns the bays steady red. |
 | `UGREEN_RESCAN_SECONDS` | `30` | Disk/NIC/pool re-discovery and full LED re-sync. |
 | `UGREEN_I2C_DEV` | auto | Force a `/dev/i2c-N` instead of detecting the SMBus I801 adapter. |
 

@@ -97,6 +97,27 @@ class BayConfigurationTest(unittest.TestCase):
         self.assertIn("up to 8", result.stderr)
 
 
+class IdleConfigurationTest(unittest.TestCase):
+    def import_with_idle(self, value):
+        env = os.environ.copy()
+        env["UGREEN_IDLE"] = value
+        return subprocess.run(
+            [sys.executable, "-c", "import ugreen_leds; print(ugreen_leds.IDLE)"],
+            cwd=os.path.join(os.path.dirname(__file__), ".."),
+            env=env, capture_output=True, text=True,
+        )
+
+    def test_off_is_accepted_case_insensitively(self):
+        result = self.import_with_idle("Off")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "off")
+
+    def test_other_values_fail_with_configuration_error(self):
+        result = self.import_with_idle("inverted")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UGREEN_IDLE", result.stderr)
+
+
 class SimTestCase(unittest.TestCase):
     def setUp(self):
         # The controller's pacing sleeps add up to seconds over a suite; they are not under test.
@@ -305,6 +326,68 @@ class DaemonTest(SimTestCase):
         self.daemon.tick(1.0)
         self.daemon.settle()
         self.assertEqual(self.mode("disk1"), "on")
+
+
+class IdleOffDaemonTest(DaemonTest):
+    """UGREEN_IDLE=off: the same fixture, with network and bay LEDs dark unless active."""
+
+    def setUp(self):
+        patcher = mock.patch.object(u, "IDLE", "off")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        super().setUp()
+
+    def test_steady_state(self):
+        self.daemon.tick(0.0, force=True)
+        self.assertEqual([self.mode(n) for n in ("power", "netdev", "disk1", "disk2", "disk3",
+                                                 "disk4")],
+                         ["on", "off", "off", "off", "off", "off"])
+
+    def test_disk_io_blinks_then_settles_after_hold(self):
+        self.daemon.tick(0.0, force=True)
+        self.disk_io("sda")
+        self.daemon.tick(1.0)
+        self.assertEqual(self.mode("disk1"), "blink")
+        self.assertEqual(self.mode("disk3"), "off")
+        self.daemon.tick(1.0 + u.HOLD + 0.01)
+        self.assertEqual(self.mode("disk1"), "off")
+
+    def test_blink_from_dark_uses_disk_colour(self):
+        self.daemon.tick(0.0, force=True)
+        self.disk_io("sda")
+        self.daemon.tick(1.0)
+        self.assertEqual(self.dev.led(u.LED_IDS["disk1"])["rgb"], u.COLOR_DISK)
+
+    def test_network_traffic_blinks_and_no_carrier_is_off(self):
+        self.daemon.tick(0.0, force=True)
+        self.write(os.path.join(self.sys, "class/net/eno1/statistics/rx_bytes"), "1500")
+        self.daemon.tick(1.0)
+        self.assertEqual(self.mode("netdev"), "blink")
+        self.daemon.tick(1.0 + u.HOLD + 0.01)
+        self.assertEqual(self.mode("netdev"), "off")
+
+    def test_degraded_pool_turns_disks_red(self):
+        self.daemon.tick(0.0, force=True)
+        self.set_pool("tank", "DEGRADED")
+        with redirect_stdout(io.StringIO()):
+            self.daemon.rescan()
+        self.daemon.tick(1.0)
+        self.assertEqual([self.mode(n) for n in ("disk1", "disk2", "disk3", "disk4")],
+                         ["on", "off", "on", "off"])
+        self.assertEqual(self.dev.led(u.LED_IDS["disk1"])["rgb"], u.COLOR_FAIL)
+        self.set_pool("tank", "ONLINE")
+        with redirect_stdout(io.StringIO()):
+            self.daemon.rescan()
+        self.daemon.tick(2.0)
+        self.assertEqual(self.mode("disk1"), "off")
+
+    def test_settle_leaves_blinking_leds_steady(self):
+        self.daemon.tick(0.0, force=True)
+        self.disk_io("sda")
+        self.daemon.tick(1.0)
+        self.daemon.settle()
+        # "Steady" is the idle state, which with UGREEN_IDLE=off is dark.
+        self.assertEqual(self.mode("disk1"), "off")
 
 
 if __name__ == "__main__":
