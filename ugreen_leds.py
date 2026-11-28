@@ -64,6 +64,8 @@ PROCFS = _env("UGREEN_PROCFS", "/proc")
 I2C_DEV = _env("UGREEN_I2C_DEV", "")
 DRY_RUN = _env("UGREEN_DRY_RUN", "") == "1"
 BAYS = [b.strip() for b in _env("UGREEN_BAYS", "ata1,ata2,ata3,ata4").split(",")]
+if len(BAYS) > 8:
+    raise SystemExit(f"UGREEN_BAYS supports up to 8 bays (got {len(BAYS)})")
 NET_IFACES = [n.strip() for n in _env("UGREEN_NET_IFACES", "").split(",") if n.strip()]
 BRIGHTNESS = max(0, min(255, int(_env("UGREEN_BRIGHTNESS", "64"))))
 COLOR_POWER = _rgb(_env("UGREEN_COLOR_POWER", "255,255,255"))
