@@ -1,0 +1,34 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard"],
+  "timezone": "Europe/London",
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 0,
+  "description": [
+    "The dependencies are the TruffleHog pin in scripts/install-trufflehog.sh and the actions",
+    "in the Forgejo and GitHub workflows. Patch and minor updates merge themselves once the",
+    "required checks pass; majors wait for a person."
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Annotated tool pins in the script both secret-scan workflows run.",
+      "managerFilePatterns": ["/^scripts/install-trufflehog\\.sh$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*[A-Z0-9_]+=[\"'](?<currentValue>[^\"']+)[\"']"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Patch and minor updates merge themselves. A bad TruffleHog or action release fails the secret scan, a required check, and stays open.",
+      "matchUpdateTypes": ["patch", "minor"],
+      "automerge": true
+    },
+    {
+      "description": "Majors always wait for a person.",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    }
+  ]
+}
