@@ -7,9 +7,10 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: docker
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: https://data.forgejo.org/actions/checkout@v7
       - name: Install Python and check dependency
         run: |
           apt-get update
