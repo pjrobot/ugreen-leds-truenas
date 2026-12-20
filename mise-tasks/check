@@ -1,0 +1,18 @@
+#!/bin/sh
+#MISE description="The tests, then confirm ugreen-leds.yml embeds ugreen_leds.py (needs PyYAML)"
+# ugreen_leds.py and the daemon embedded in ugreen-leds.yml are the same code: the YAML is what
+# TrueNAS users paste, the .py is for everyone else. This refuses to let them drift and
+# byte-compiles the daemon. CI runs this file directly, so it needs nothing from mise. PyYAML:
+# apt install python3-yaml, or pip install pyyaml.
+set -eu
+cd "$(dirname "$0")/.."
+mise-tasks/test
+python3 - <<'PY'
+import yaml
+
+embedded = yaml.safe_load(open("ugreen-leds.yml"))["configs"]["ugreen_leds_py"]["content"]
+py = open("ugreen_leds.py").read()
+assert embedded == py, "ugreen_leds.py differs from the daemon embedded in ugreen-leds.yml (run: mise run sync)"
+compile(py, "ugreen_leds.py", "exec")
+print("ok: embedded daemon == ugreen_leds.py, and it compiles")
+PY

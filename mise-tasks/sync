@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+#MISE description="Re-embed ugreen_leds.py into ugreen-leds.yml (edit the .py, then run this)"
+import os
+
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+py = open("ugreen_leds.py").read()
+yml = open("ugreen-leds.yml").read()
+head = yml.split("    content: |\n")[0]
+body = "".join(("      " + line) if line.strip() else "\n" for line in py.splitlines(True))
+open("ugreen-leds.yml", "w").write(head + "    content: |\n" + body)
+print("ugreen-leds.yml re-embedded from ugreen_leds.py")
