@@ -79,7 +79,7 @@ All optional, set as environment variables on the service in the YAML:
 | `UGREEN_BAYS` | `ata1,ata2,ata3,ata4` | SATA ports in physical bay order (up to 8). Add ports for 6/8-bay units. |
 | `UGREEN_NET_MIN_BYTES` | `1` | Bytes per sample before the network LED counts it as traffic. `65536` (~5 Mbit/s at the default poll) ignores background chatter; `1048576` blinks only for LAN-speed transfers. |
 | `UGREEN_NET_IFACES` | all NICs with a device | Comma-separated interfaces for the network LED. |
-| `UGREEN_COLOR_POWER` / `_NETDEV` / `_DISK` / `_FAIL` | white, white, white, red | `R,G,B` each 0–255. Some power LEDs lack a colour channel: on the DX4600 Pro it shows red and blue only, so white comes out purple; set `UGREEN_COLOR_POWER=0,0,255` there. |
+| `UGREEN_COLOR_POWER` / `_NETDEV` / `_DISK` / `_FAIL` | white, white, white, red | `R,G,B` each 0–255. If a LED shows the wrong colour, try each channel alone (e.g. `0,255,0`): one DX4600 Pro power LED was reported to show red and blue only ([#5](https://github.com/pjrobot/ugreen-leds-truenas/issues/5)), and `0,0,255` worked there. |
 | `UGREEN_POLL_SECONDS` | `0.1` | Activity sampling interval. |
 | `UGREEN_HOLD_SECONDS` | `0.3` | Keep blinking this long after the last I/O. |
 | `UGREEN_IDLE` | `on` | `off` leaves the network and bay LEDs dark when idle, so they only blink on activity. Power stays on, and a degraded pool still turns the bays steady red. |
@@ -105,7 +105,7 @@ may wire the ports differently — the DXP6800 Pro, for example, is known upstre
 | DXP4800 Plus | TrueNAS SCALE 25.04.2.6 | ✅ tested |
 | DXP2800 | version not reported | ✅ reported working by a user ([#1](https://github.com/pjrobot/ugreen-leds-truenas/issues/1)) |
 | DXP 8800 Plus | TrueNAS SCALE (version not reported), app v0.2.0 | ✅ reported working by a user ([#1](https://github.com/pjrobot/ugreen-leds-truenas/issues/1#issuecomment-6675425700)); correct disk mapping required |
-| DX4600 Pro | TrueNAS SCALE (version not reported) | ⚠️ reported by a user ([#5](https://github.com/pjrobot/ugreen-leds-truenas/issues/5)): the power LED has no green channel, so pick a red/blue `UGREEN_COLOR_POWER` |
+| DX4600 Pro | TrueNAS SCALE (version not reported) | ⚠️ reported by a user ([#5](https://github.com/pjrobot/ugreen-leds-truenas/issues/5)): that unit's power LED shows no green (model limitation or a fault, not yet known), so pick a red/blue `UGREEN_COLOR_POWER` |
 | other DX/DXP | any Linux with `i2c-dev` | untested — same controller per upstream; please open an issue with your `status` output |
 
 ## Running without Docker
