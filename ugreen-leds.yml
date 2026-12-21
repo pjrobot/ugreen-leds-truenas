@@ -93,18 +93,23 @@ configs:
       import os
       import re
       import signal
+      import struct
       import sys
       import time
 
       # ----------------------------------------------------------------- configuration
+      LEVEL_MAX = 255   # top of the controller's brightness and per-channel colour range
+      MAX_BAYS = 8      # disk LEDs the controller has ids for (disk1-disk8)
+
+
       def _env(name, default):
           return os.environ.get(name, default)
 
 
       def _rgb(value):
           parts = tuple(int(p) for p in value.split(","))
-          if len(parts) != 3 or not all(0 <= p <= 255 for p in parts):
-              raise SystemExit(f"bad colour {value!r}: want R,G,B with each 0-255")
+          if len(parts) != 3 or not all(0 <= p <= LEVEL_MAX for p in parts):
+              raise SystemExit(f"bad colour {value!r}: want R,G,B with each 0-{LEVEL_MAX}")
           return parts
 
 
@@ -116,10 +121,10 @@ configs:
       I2C_DEV = _env("UGREEN_I2C_DEV", "")
       DRY_RUN = _env("UGREEN_DRY_RUN", "") == "1"
       BAYS = [b.strip() for b in _env("UGREEN_BAYS", "ata1,ata2,ata3,ata4").split(",")]
-      if len(BAYS) > 8:
-          raise SystemExit(f"UGREEN_BAYS supports up to 8 bays (got {len(BAYS)})")
+      if len(BAYS) > MAX_BAYS:
+          raise SystemExit(f"UGREEN_BAYS supports up to {MAX_BAYS} bays (got {len(BAYS)})")
       NET_IFACES = [n.strip() for n in _env("UGREEN_NET_IFACES", "").split(",") if n.strip()]
-      BRIGHTNESS = max(0, min(255, int(_env("UGREEN_BRIGHTNESS", "64"))))
+      BRIGHTNESS = max(0, min(LEVEL_MAX, int(_env("UGREEN_BRIGHTNESS", "64"))))
       COLOR_POWER = _rgb(_env("UGREEN_COLOR_POWER", "255,255,255"))
       COLOR_NETDEV = _rgb(_env("UGREEN_COLOR_NETDEV", "255,255,255"))
       COLOR_DISK = _rgb(_env("UGREEN_COLOR_DISK", "255,255,255"))
@@ -134,7 +139,7 @@ configs:
       BLINK_ON_MS, BLINK_OFF_MS = 100, 100   # upstream's ledtrig-oneshot defaults
 
       LED_IDS = {"power": 0, "netdev": 1}
-      LED_IDS.update({f"disk{i}": 1 + i for i in range(1, 9)})
+      LED_IDS.update({f"disk{i}": 1 + i for i in range(1, MAX_BAYS + 1)})
       UGREEN_I2C_ADDR = 0x3A
 
 
@@ -219,19 +224,36 @@ configs:
             [id, 0xA0, 0x01, 0x00, 0x00, cmd, p1, p2, p3, p4, cksum_hi, cksum_lo]
           where cksum is the plain sum of bytes 1..9 (the id is excluded — both upstream
           implementations agree on that). Register 0x80 then reads 1 if the controller
-          accepted the command. Status is an 11-byte I2C-block read from 0x81 + id.
+          accepted the command. Status is an 11-byte I2C-block read from 0x81 + id:
+            [mode, brightness, r, g, b, t_cycle (2), t_on (2), cksum (2)], big-endian,
+          with cksum the plain sum of the first 9 bytes.
           """
 
           CMD_BRIGHTNESS, CMD_COLOR, CMD_ONOFF, CMD_BLINK, CMD_BREATH = 0x01, 0x02, 0x03, 0x04, 0x05
           CMD_RETRIES = 5
           MODES = {0: "off", 1: "on", 2: "blink", 3: "breath"}
 
+          FRAME_HEADER = [0xA0, 0x01, 0x00, 0x00]   # fixed bytes between the LED id and cmd
+          PARAM_COUNT = 4                            # p1-p4, zero-padded
+          REG_ACCEPTED = 0x80                        # reads ACCEPTED after a command is taken
+          ACCEPTED = 1
+          REG_STATUS = 0x81                          # + LED id
+          STATUS_FORMAT = ">5B3H"                    # mode, brightness, r, g, b, t_cycle, t_on, cksum
+          STATUS_LEN = struct.calcsize(STATUS_FORMAT)
+          STATUS_CKSUM_LEN = 2
+
+          # Pacing, from upstream's kmod: before the first write, between retries, and between a
+          # write and reading REG_ACCEPTED.
+          WRITE_DELAY_SECONDS = 0.001
+          RETRY_DELAY_SECONDS = 0.03
+          ACK_DELAY_SECONDS = 0.002
+
           def __init__(self, dev):
               self.dev = dev
 
           def _command(self, led, cmd, params=()):
-              params = list(params) + [0] * (4 - len(params))
-              body = [0xA0, 0x01, 0x00, 0x00, cmd] + params
+              params = list(params) + [0] * (self.PARAM_COUNT - len(params))
+              body = self.FRAME_HEADER + [cmd] + params
               cksum = sum(body)
               frame = [led] + body + [(cksum >> 8) & 0xFF, cksum & 0xFF]
               if DRY_RUN:
@@ -243,11 +265,11 @@ configs:
               # A busy bus (another process, e.g. `status` beside the daemon, mid-transfer) counts as
               # a dropped frame and is retried the same way.
               for attempt in range(self.CMD_RETRIES):
-                  time.sleep(0.001 if attempt == 0 else 0.03)
+                  time.sleep(self.WRITE_DELAY_SECONDS if attempt == 0 else self.RETRY_DELAY_SECONDS)
                   try:
                       self.dev.write_i2c_block(led, frame)
-                      time.sleep(0.002)
-                      if self.dev.read_byte(0x80) == 1:
+                      time.sleep(self.ACK_DELAY_SECONDS)
+                      if self.dev.read_byte(self.REG_ACCEPTED) == self.ACCEPTED:
                           return True
                   except OSError as exc:
                       if not bus_busy(exc):
@@ -276,22 +298,22 @@ configs:
                   return None
               # `status` usually runs beside the daemon, so the bus can be busy; retry like _command.
               for attempt in range(self.CMD_RETRIES):
-                  time.sleep(0 if attempt == 0 else 0.03)
+                  if attempt:
+                      time.sleep(self.RETRY_DELAY_SECONDS)
                   try:
-                      raw = self.dev.read_i2c_block(0x81 + led, 11)
+                      raw = self.dev.read_i2c_block(self.REG_STATUS + led, self.STATUS_LEN)
                       break
                   except OSError as exc:
                       if not bus_busy(exc) or attempt == self.CMD_RETRIES - 1:
                           raise
-              if len(raw) != 11:
+              if len(raw) != self.STATUS_LEN:
                   return None
-              cksum = sum(raw[:9])
-              if cksum == 0 or cksum != (raw[9] << 8 | raw[10]):
+              mode, brightness, r, g, b, t_cycle, t_on, cksum = struct.unpack(self.STATUS_FORMAT, raw)
+              expected = sum(raw[:-self.STATUS_CKSUM_LEN])
+              if expected == 0 or cksum != expected:
                   return None
-              t_cycle = raw[5] << 8 | raw[6]
-              t_on = raw[7] << 8 | raw[8]
-              return {"mode": self.MODES.get(raw[0], f"?{raw[0]}"), "brightness": raw[1],
-                      "rgb": (raw[2], raw[3], raw[4]), "t_on": t_on, "t_off": t_cycle - t_on}
+              return {"mode": self.MODES.get(mode, f"?{mode}"), "brightness": brightness,
+                      "rgb": (r, g, b), "t_on": t_on, "t_off": t_cycle - t_on}
 
 
       class Led:
@@ -428,6 +450,10 @@ configs:
 
 
       class Daemon:
+          # Consecutive I2C errors before giving up, and the pause after each one.
+          I2C_ERROR_LIMIT = 10
+          I2C_ERROR_BACKOFF_SECONDS = 1
+
           def __init__(self, ctl):
               self.ctl = ctl
               self.leds = {n: Led(ctl, n) for n in ["power", "netdev"]
@@ -506,9 +532,10 @@ configs:
                   except OSError as exc:
                       failures += 1
                       log(f"I2C error ({failures}): {exc}")
-                      if failures >= 10:
-                          raise SystemExit("giving up after 10 consecutive I2C errors")
-                      time.sleep(1)
+                      if failures >= self.I2C_ERROR_LIMIT:
+                          raise SystemExit(f"giving up after {self.I2C_ERROR_LIMIT} "
+                                           "consecutive I2C errors")
+                      time.sleep(self.I2C_ERROR_BACKOFF_SECONDS)
                       next_rescan = 0.0
                       continue
                   time.sleep(POLL)
