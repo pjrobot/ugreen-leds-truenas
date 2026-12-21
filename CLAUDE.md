@@ -8,9 +8,9 @@ settings and wire protocol. Branches and commits follow
 ## Commands
 
 ```sh
-make test    # unit tests against a simulated LED controller (stdlib only)
-make check   # make test, then confirm ugreen-leds.yml embeds ugreen_leds.py (needs PyYAML)
-make sync    # re-embed ugreen_leds.py into ugreen-leds.yml
+mise run test    # unit tests against a simulated LED controller (stdlib only)
+mise run check   # the tests, then confirm ugreen-leds.yml embeds ugreen_leds.py (needs PyYAML)
+mise run sync    # re-embed ugreen_leds.py into ugreen-leds.yml
 UGREEN_DRY_RUN=1 python3 ugreen_leds.py   # log I2C frames instead of sending them
 ```
 
@@ -18,8 +18,10 @@ Installing or redeploying the app on the NAS changes a live machine. Run it only
 
 ## Rules
 
-- **Edit `ugreen_leds.py`, then `make sync`.** The YAML's `configs:` block carries a second
-  copy of the daemon, which is what TrueNAS users paste. `make check` fails if they differ.
+- **Edit `ugreen_leds.py`, then `mise run sync`.** The YAML's `configs:` block carries a second
+  copy of the daemon, which is what TrueNAS users paste. `mise run check` fails if they differ.
+- **The tasks are plain scripts in `mise-tasks/`**, and CI runs them directly. Without mise,
+  `mise-tasks/check` works the same.
 - **Forgejo push-mirrors this repo to the public GitHub repo `pjrobot/ugreen-leds-truenas`**,
   where users report hardware in issues. Keep `ugreen-leds.yml` free of placeholders and
   secrets, so pasting it over a running app stays safe.

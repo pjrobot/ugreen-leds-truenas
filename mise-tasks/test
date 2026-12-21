@@ -1,0 +1,5 @@
+#!/bin/sh
+#MISE description="Unit tests against a simulated LED controller (stdlib only, no hardware or PyYAML)"
+set -eu
+cd "$(dirname "$0")/.."
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
