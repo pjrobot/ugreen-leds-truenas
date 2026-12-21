@@ -4,6 +4,7 @@ FakeController stands in for I2CDevice: it decodes the 12-byte command frames, k
 state, answers register 0x80 and the 0x81 + id status reads, and can be told to drop commands
 the way the real MCU does under load. Stdlib only:  python3 -m unittest discover -s tests
 """
+import errno
 import io
 import os
 import subprocess
@@ -26,13 +27,20 @@ class FakeController:
         self.state = {}       # led id → dict(mode, brightness, rgb, t_cycle, t_on)
         self.frames = []      # every frame written, accepted or not
         self.drop = 0         # reject this many upcoming frames
+        self.busy = 0         # fail this many upcoming transfers with EAGAIN, like a busy bus
         self.last_ok = 0
 
     def led(self, led):
         return self.state.setdefault(led, {"mode": "off", "brightness": 0, "rgb": (0, 0, 0),
                                            "t_cycle": 0, "t_on": 0})
 
+    def _transfer(self):
+        if self.busy:
+            self.busy -= 1
+            raise BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable")
+
     def write_i2c_block(self, register, payload):
+        self._transfer()
         frame = list(payload)
         self.frames.append((register, frame))
         self.last_ok = 0
@@ -58,10 +66,12 @@ class FakeController:
         self.last_ok = 1
 
     def read_byte(self, register):
+        self._transfer()
         assert register == 0x80, f"unexpected byte read from 0x{register:02x}"
         return self.last_ok
 
     def read_i2c_block(self, register, length):
+        self._transfer()
         led = self.led(register - 0x81)
         raw = [self.MODE_CODES[led["mode"]], led["brightness"], *led["rgb"],
                led["t_cycle"] >> 8, led["t_cycle"] & 0xFF, led["t_on"] >> 8, led["t_on"] & 0xFF]
@@ -165,6 +175,44 @@ class ControllerTest(SimTestCase):
     def test_status_rejects_bad_checksum(self):
         self.dev.read_i2c_block = lambda register, length: bytes([1] * 9 + [0, 0])
         self.assertIsNone(self.ctl.status(0))
+
+    def test_busy_bus_is_retried_like_a_dropped_frame(self):
+        self.dev.busy = 2
+        self.assertTrue(self.ctl.on(2))
+        self.assertEqual(self.dev.led(2)["mode"], "on")
+
+    def test_busy_bus_for_the_whole_budget_is_a_rejection(self):
+        self.dev.busy = 99
+        self.assertFalse(self.ctl.on(2))
+
+    def test_other_i2c_errors_still_raise(self):
+        def fail(register, payload):
+            raise OSError(errno.EIO, "Input/output error")
+        self.dev.write_i2c_block = fail
+        with self.assertRaises(OSError):
+            self.ctl.on(2)
+
+    def test_status_retries_a_busy_bus(self):
+        self.ctl.on(0)
+        self.dev.busy = u.Controller.CMD_RETRIES - 1
+        self.assertEqual(self.ctl.status(0)["mode"], "on")
+
+    def test_status_raises_when_the_bus_stays_busy(self):
+        self.dev.busy = 99
+        with self.assertRaises(BlockingIOError):
+            self.ctl.status(0)
+
+
+class PrintStatusTest(SimTestCase):
+    def test_busy_bus_prints_unavailable_instead_of_a_traceback(self):
+        self.dev.busy = 99
+        out = io.StringIO()
+        with mock.patch.object(u, "scan_bays", return_value={}), \
+                mock.patch.object(u, "scan_nics", return_value=[]), \
+                mock.patch.object(u, "degraded_pools", return_value=[]), \
+                redirect_stdout(out):
+            u.print_status(self.ctl)
+        self.assertIn("power   unavailable (I2C bus busy, try again)", out.getvalue())
 
 
 class LedTest(SimTestCase):
