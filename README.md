@@ -1,4 +1,15 @@
-# ugreen-leds-truenas
+<p align="center">
+  <img src="assets/icon.png" width="160" alt="">
+</p>
+
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)"
+            srcset="assets/title-dark.svg">
+    <img src="assets/title-light.svg"
+         height="48" alt="ugreen-leds-truenas">
+  </picture>
+</h1>
 
 Front-panel LEDs for UGREEN DX/DXP NAS units running TrueNAS SCALE, with **no kernel module**:
 power and network LEDs, plus one per drive bay, behaving the way UGOS drives them.
