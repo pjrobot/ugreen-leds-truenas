@@ -4,9 +4,9 @@
 
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)"
-            srcset="assets/title-dark.svg">
-    <img src="assets/title-light.svg"
+    <source media="(prefers-color-scheme: light)"
+            srcset="assets/title-light.svg">
+    <img src="assets/title-dark.svg"
          height="48" alt="ugreen-leds-truenas">
   </picture>
 </h1>
