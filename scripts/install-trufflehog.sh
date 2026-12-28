@@ -9,7 +9,7 @@ set -eu
 dir="${1:?usage: $0 DIR}"
 
 # renovate: datasource=github-releases depName=trufflesecurity/trufflehog
-TRUFFLEHOG_VERSION="v3.100.2"
+TRUFFLEHOG_VERSION="v3.101.0"
 
 v="${TRUFFLEHOG_VERSION#v}"
 base="https://github.com/trufflesecurity/trufflehog/releases/download/${TRUFFLEHOG_VERSION}"
