@@ -1,9 +1,5 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", ":dependencyDashboard"],
-  "timezone": "Europe/London",
-  "prConcurrentLimit": 5,
-  "prHourlyLimit": 0,
   "description": [
     "The dependencies are the TruffleHog pin in scripts/install-trufflehog.sh and the actions",
     "in the Forgejo and GitHub workflows. Patch and minor updates merge themselves once the",
